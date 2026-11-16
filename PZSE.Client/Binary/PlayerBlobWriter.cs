@@ -1,5 +1,6 @@
 ﻿using System.Buffers.Binary;
 using System.Text;
+using PZSE.Client.Trace;
 
 namespace PZSE.Client.Binary;
 
@@ -7,6 +8,9 @@ public sealed class PlayerBlobWriter
 {
     private byte[] _buffer;
     private int _position;
+
+    private TraceCollector? _tracer;
+    private bool _suppressTrace;
 
     public int Position => _position;
 
@@ -45,6 +49,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(1);
         _buffer[start] = unchecked((byte)value);
+        Trace("int8", start, value);
         return this;
     }
 
@@ -59,6 +64,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(2);
         BinaryPrimitives.WriteInt16BigEndian(_buffer.AsSpan(start, 2), value);
+        Trace("int16", start, value);
         return this;
     }
 
@@ -67,6 +73,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(4);
         BinaryPrimitives.WriteInt32BigEndian(_buffer.AsSpan(start, 4), value);
+        Trace("int32", start, value);
         return this;
     }
 
@@ -75,6 +82,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(8);
         BinaryPrimitives.WriteInt64BigEndian(_buffer.AsSpan(start, 8), value);
+        Trace("int64", start, value);
         return this;
     }
 
@@ -83,6 +91,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(4);
         BinaryPrimitives.WriteSingleBigEndian(_buffer.AsSpan(start, 4), value);
+        Trace("float32", start, value);
         return this;
     }
 
@@ -91,6 +100,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(8);
         BinaryPrimitives.WriteDoubleBigEndian(_buffer.AsSpan(start, 8), value);
+        Trace("float64", start, value);
         return this;
     }
 
@@ -99,6 +109,7 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(2);
         BinaryPrimitives.WriteUInt16BigEndian(_buffer.AsSpan(start, 2), value);
+        Trace("char", start, value);
         return this;
     }
 
@@ -106,27 +117,44 @@ public sealed class PlayerBlobWriter
     {
         int start = Ensure(value.Length);
         value.CopyTo(_buffer.AsSpan(start, value.Length));
+        Trace("bytes", start, $"{value.Length} bytes");
         return this;
     }
 
     // GameWindow.WriteString(ByteBuffer, String)
     public PlayerBlobWriter WriteString(string? value)
     {
-        if (string.IsNullOrEmpty(value))
+        int start = _position;
+        bool previousSuppression = _suppressTrace;
+
+        try
         {
-            return WriteInt16(0);
+            _suppressTrace = true;
+
+            if (string.IsNullOrEmpty(value))
+            {
+                WriteInt16(0);
+            }
+            else
+            {
+                byte[] encoded = Encoding.UTF8.GetBytes(value);
+
+                if (encoded.Length > short.MaxValue)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(value), "Encoded string is too long.");
+                }
+
+                WriteInt16((short)encoded.Length);
+                WriteBytes(encoded);
+            }
+        }
+        finally
+        {
+            _suppressTrace = previousSuppression;
         }
 
-        byte[] encoded = Encoding.UTF8.GetBytes(value);
-
-        if (encoded.Length > short.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "Encoded string is too long.");
-        }
-
-        WriteInt16((short)encoded.Length);
-        WriteBytes(encoded);
-
+        Trace("string", start, value ?? string.Empty);
         return this;
     }
 
@@ -135,16 +163,47 @@ public sealed class PlayerBlobWriter
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        foreach (char c in value)
+        int start = _position;
+        bool previousSuppression = _suppressTrace;
+
+        try
         {
-            WriteChar(c);
+            _suppressTrace = true;
+
+            foreach (char c in value)
+            {
+                WriteChar(c);
+            }
+        }
+        finally
+        {
+            _suppressTrace = previousSuppression;
         }
 
+        Trace("utf16String", start, value);
         return this;
     }
 
     public byte[] ToArray()
     {
         return _buffer.AsSpan(0, _position).ToArray();
+    }
+
+    public PlayerBlobWriter BeginScope(string name, string? source = null, string? condition = null)
+    {
+        _tracer?.BeginScope(name, _position, source, condition);
+        return this;
+    }
+
+    public PlayerBlobWriter EndScope()
+    {
+        _tracer?.EndScope(_position);
+        return this;
+    }
+
+    private void Trace(string type, int start, object? value)
+    {
+        if (!_suppressTrace)
+            _tracer?.Record(type, start, _position - start, value);
     }
 }
