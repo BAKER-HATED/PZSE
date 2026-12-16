@@ -1,5 +1,5 @@
 ﻿using System.Windows.Controls;
-using PZSE.Client.Trace;
+using PZSE.Core.Trace;
 
 namespace PZSE.Client.Controls;
 
@@ -10,8 +10,8 @@ public partial class TraceViewer : UserControl
         InitializeComponent();
     }
 
-    public void SetTrace(TraceNode root)
+    public void SetTrace(TraceNode? root)
     {
-        TraceTree.ItemsSource = root.Children;
+        TraceTree.ItemsSource = root?.Children;
     }
 }

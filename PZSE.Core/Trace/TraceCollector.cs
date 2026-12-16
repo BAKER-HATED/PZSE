@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace PZSE.Client.Trace;
+namespace PZSE.Core.Trace;
 
 public sealed class TraceCollector
 {
@@ -14,11 +10,9 @@ public sealed class TraceCollector
     };
 
     private readonly Stack<TraceNode> _stack = new();
-
     private string? _pendingName;
     private string? _pendingSource;
     private string? _pendingCondition;
-
     private int _anonymous;
 
     public TraceCollector()
@@ -83,7 +77,6 @@ public sealed class TraceCollector
         }
 
         Root.Size = totalSize;
-
         return Root;
     }
 

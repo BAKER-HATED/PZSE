@@ -1,14 +1,16 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using System.Text;
-using PZSE.Client.Trace;
+using PZSE.Core.Trace;
 
-namespace PZSE.Client.Binary;
+namespace PZSE.Core.Binary;
 
+/// <summary>
+/// Big-endian binary writer that mirrors <c>java.nio.ByteBuffer</c> writes used by Project Zomboid's save code.
+/// </summary>
 public sealed class PlayerBlobWriter
 {
     private byte[] _buffer;
     private int _position;
-
     private TraceCollector? _tracer;
     private bool _suppressTrace;
 
@@ -20,16 +22,38 @@ public sealed class PlayerBlobWriter
         _buffer = new byte[initialCapacity];
     }
 
+    public PlayerBlobWriter SetTracer(TraceCollector? tracer)
+    {
+        _tracer = tracer;
+        return this;
+    }
+
+    public PlayerBlobWriter Label(string name, string? source = null, string? condition = null)
+    {
+        _tracer?.Label(name, source, condition);
+        return this;
+    }
+
+    public PlayerBlobWriter BeginScope(string name, string? source = null, string? condition = null)
+    {
+        _tracer?.BeginScope(name, _position, source, condition);
+        return this;
+    }
+
+    public PlayerBlobWriter EndScope()
+    {
+        _tracer?.EndScope(_position);
+        return this;
+    }
+
     private int Ensure(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
 
         int required = checked(_position + count);
-
         if (required > _buffer.Length)
         {
             int capacity = _buffer.Length == 0 ? 1024 : _buffer.Length;
-
             while (capacity < required)
             {
                 capacity = checked(capacity * 2);
@@ -40,11 +64,9 @@ public sealed class PlayerBlobWriter
 
         int start = _position;
         _position = required;
-
         return start;
     }
 
-    // ByteBuffer.put(byte)
     public PlayerBlobWriter WriteInt8(sbyte value)
     {
         int start = Ensure(1);
@@ -53,13 +75,22 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // output.put((byte)(flag ? 1 : 0))
-    public PlayerBlobWriter WriteBoolean(bool value)
+    public PlayerBlobWriter WriteUInt8(byte value)
     {
-        return WriteInt8(value ? (sbyte)1 : (sbyte)0);
+        int start = Ensure(1);
+        _buffer[start] = value;
+        Trace("uint8", start, value);
+        return this;
     }
 
-    // ByteBuffer.putShort(short)
+    public PlayerBlobWriter WriteBoolean(bool value)
+    {
+        int start = Ensure(1);
+        _buffer[start] = value ? (byte)1 : (byte)0;
+        Trace("boolean", start, value);
+        return this;
+    }
+
     public PlayerBlobWriter WriteInt16(short value)
     {
         int start = Ensure(2);
@@ -68,7 +99,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // ByteBuffer.putInt(int)
     public PlayerBlobWriter WriteInt32(int value)
     {
         int start = Ensure(4);
@@ -77,7 +107,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // ByteBuffer.putLong(long)
     public PlayerBlobWriter WriteInt64(long value)
     {
         int start = Ensure(8);
@@ -86,7 +115,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // ByteBuffer.putFloat(float)
     public PlayerBlobWriter WriteSingle(float value)
     {
         int start = Ensure(4);
@@ -95,7 +123,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // ByteBuffer.putDouble(double)
     public PlayerBlobWriter WriteDouble(double value)
     {
         int start = Ensure(8);
@@ -104,7 +131,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // ByteBuffer.putChar(char)
     public PlayerBlobWriter WriteChar(char value)
     {
         int start = Ensure(2);
@@ -121,7 +147,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // GameWindow.WriteString(ByteBuffer, String)
     public PlayerBlobWriter WriteString(string? value)
     {
         int start = _position;
@@ -138,11 +163,9 @@ public sealed class PlayerBlobWriter
             else
             {
                 byte[] encoded = Encoding.UTF8.GetBytes(value);
-
                 if (encoded.Length > short.MaxValue)
                 {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(value), "Encoded string is too long.");
+                    throw new ArgumentOutOfRangeException(nameof(value), "Encoded string is too long.");
                 }
 
                 WriteInt16((short)encoded.Length);
@@ -158,7 +181,6 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    // Writes UTF-16 code units without a length prefix.
     public PlayerBlobWriter WriteUtf16String(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -169,7 +191,6 @@ public sealed class PlayerBlobWriter
         try
         {
             _suppressTrace = true;
-
             foreach (char c in value)
             {
                 WriteChar(c);
@@ -184,26 +205,13 @@ public sealed class PlayerBlobWriter
         return this;
     }
 
-    public byte[] ToArray()
-    {
-        return _buffer.AsSpan(0, _position).ToArray();
-    }
-
-    public PlayerBlobWriter BeginScope(string name, string? source = null, string? condition = null)
-    {
-        _tracer?.BeginScope(name, _position, source, condition);
-        return this;
-    }
-
-    public PlayerBlobWriter EndScope()
-    {
-        _tracer?.EndScope(_position);
-        return this;
-    }
+    public byte[] ToArray() => _buffer.AsSpan(0, _position).ToArray();
 
     private void Trace(string type, int start, object? value)
     {
         if (!_suppressTrace)
+        {
             _tracer?.Record(type, start, _position - start, value);
+        }
     }
 }

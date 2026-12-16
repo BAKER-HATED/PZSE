@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="PZSE.Client/PZSE.Client.csproj" />
+  <Project Path="PZSE.Core/PZSE.Core.csproj" />
+  <Project Path="PZSE.Tests/PZSE.Tests.csproj" />
 </Solution>

@@ -1,0 +1,16 @@
+<UserControl x:Class="PZSE.Client.Controls.HexViewer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <RichTextBox x:Name="HexBox"
+                 IsReadOnly="True"
+                 MaxHeight="420"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 Background="{StaticResource BgInsetBrush}"
+                 Foreground="{StaticResource TextBrush}"
+                 BorderBrush="{StaticResource LineSoftBrush}"
+                 BorderThickness="1"
+                 Padding="10,8"
+                 FontFamily="{StaticResource MonoFont}"
+                 FontSize="11.5" />
+</UserControl>
