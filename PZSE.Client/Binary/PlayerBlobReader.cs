@@ -1,11 +1,15 @@
 ﻿using System.Buffers.Binary;
 using System.Text;
+using PZSE.Client.Trace;
 
 namespace PZSE.Client.Binary;
 
 public sealed class PlayerBlobReader
 {
     private int _position = 0;
+
+    private TraceCollector? _tracer;
+    private bool _suppressTrace;
 
     public ReadOnlyMemory<byte> Bytes { get; }
 
@@ -61,14 +65,20 @@ public sealed class PlayerBlobReader
     public sbyte ReadInt8()
     {
         int start = Require(1);
-        return unchecked((sbyte)Bytes.Span[start]);
+        sbyte value = unchecked((sbyte)Bytes.Span[start]);
+
+        Trace("int8", start, value);
+        return value;
     }
 
     // ByteBuffer.get() interpreted as unsigned
     public byte ReadUInt8()
     {
         int start = Require(1);
-        return Bytes.Span[start];
+        byte value = Bytes.Span[start];
+
+        Trace("uint8", start, value);
+        return value;
     }
 
     // input.get() != 0
@@ -81,85 +91,151 @@ public sealed class PlayerBlobReader
     public short ReadInt16()
     {
         int start = Require(2);
-        return BinaryPrimitives.ReadInt16BigEndian(Bytes.Span.Slice(start, 2));
+        short value = BinaryPrimitives.ReadInt16BigEndian(Bytes.Span.Slice(start, 2));
+
+        Trace("int16", start, value);
+        return value;
     }
 
     public ushort ReadUInt16()
     {
         int start = Require(2);
-        return BinaryPrimitives.ReadUInt16BigEndian(Bytes.Span.Slice(start, 2));
+        ushort value = BinaryPrimitives.ReadUInt16BigEndian(Bytes.Span.Slice(start, 2));
+
+        Trace("uint16", start, value);
+        return value;
     }
 
     // ByteBuffer.getInt()
     public int ReadInt32()
     {
         int start = Require(4);
-        return BinaryPrimitives.ReadInt32BigEndian(Bytes.Span.Slice(start, 4));
+        int value = BinaryPrimitives.ReadInt32BigEndian(Bytes.Span.Slice(start, 4));
+
+        Trace("int32", start, value);
+        return value;
     }
 
     public uint ReadUInt32()
     {
         int start = Require(4);
-        return BinaryPrimitives.ReadUInt32BigEndian(Bytes.Span.Slice(start, 4));
+        uint value = BinaryPrimitives.ReadUInt32BigEndian(Bytes.Span.Slice(start, 4));
+
+        Trace("uint32", start, value);
+        return value;
     }
 
     // ByteBuffer.getLong()
     public long ReadInt64()
     {
         int start = Require(8);
-        return BinaryPrimitives.ReadInt64BigEndian(Bytes.Span.Slice(start, 8));
+        long value = BinaryPrimitives.ReadInt64BigEndian(Bytes.Span.Slice(start, 8));
+
+        Trace("int64", start, value);
+        return value;
     }
 
     // ByteBuffer.getFloat()
     public float ReadSingle()
     {
         int start = Require(4);
-        return BinaryPrimitives.ReadSingleBigEndian(Bytes.Span.Slice(start, 4));
+        float value = BinaryPrimitives.ReadSingleBigEndian(Bytes.Span.Slice(start, 4));
+
+        Trace("float32", start, value);
+        return value;
     }
 
     // ByteBuffer.getDouble()
     public double ReadDouble()
     {
         int start = Require(8);
-        return BinaryPrimitives.ReadDoubleBigEndian(Bytes.Span.Slice(start, 8));
+        double value = BinaryPrimitives.ReadDoubleBigEndian(Bytes.Span.Slice(start, 8));
+
+        Trace("float64", start, value);
+        return value;
     }
 
     // ByteBuffer.getChar()
     public char ReadChar()
     {
         int start = Require(2);
-        return (char)BinaryPrimitives.ReadUInt16BigEndian(Bytes.Span.Slice(start, 2));
-    }
+        char value = (char)BinaryPrimitives.ReadUInt16BigEndian(Bytes.Span.Slice(start, 2));
 
-    public ReadOnlyMemory<byte> ReadBytes(int count)
-    {
-        int start = Require(count);
-        return Bytes.Slice(start, count);
+        Trace("char", start, value);
+        return value;
     }
 
     // GameWindow.ReadString(ByteBuffer)
     // int16 byte-length followed by UTF-8 bytes
     public string ReadString()
     {
-        short numBytes = ReadInt16();
-        if (numBytes <= 0) return string.Empty;
-        ReadOnlyMemory<byte> bytes = ReadBytes(numBytes);
-        return Encoding.UTF8.GetString(bytes.Span);
-    }
+        int start = Position;
+        bool previousSuppression = _suppressTrace;
+        string value;
 
-    // Reads count UTF-16 code units
-    public string ReadUtf16String(int count)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
-
-        char[] chars = new char[count];
-
-        for (int i = 0; i < count; i++)
+        try
         {
-            chars[i] = ReadChar();
+            _suppressTrace = true;
+
+            short numBytes = ReadInt16();
+
+            value = numBytes <= 0
+                ? string.Empty
+                : Encoding.UTF8.GetString(ReadBytes(numBytes).Span);
+        }
+        finally
+        {
+            _suppressTrace = previousSuppression;
         }
 
-        return new string(chars);
+        Trace("string", start, value);
+        return value;
+    }
+
+    public ReadOnlyMemory<byte> ReadBytes(int count)
+    {
+        int start = Require(count);
+        ReadOnlyMemory<byte> value = Bytes.Slice(start, count);
+
+        Trace("bytes", start, $"{count} bytes");
+        return value;
+    }
+
+    public PlayerBlobReader SetTracer(TraceCollector? tracer)
+    {
+        _tracer = tracer;
+        return this;
+    }
+
+    public PlayerBlobReader Label(string name, string? source = null, string? condition = null)
+    {
+        _tracer?.Label(name, source, condition);
+        return this;
+    }
+
+    public PlayerBlobReader BeginScope(string name, string? source = null, string? condition = null)
+    {
+        _tracer?.BeginScope(name, _position, source, condition);
+        return this;
+    }
+
+    public PlayerBlobReader EndScope()
+    {
+        _tracer?.EndScope(_position);
+        return this;
+    }
+
+    private void Trace(string type, int start, object? value)
+    {
+        if (!_suppressTrace)
+        {
+            _tracer?.Record(type, start, _position - start, value);
+        }
+    }
+
+    public TraceNode? FinishTrace()
+    {
+        return _tracer?.Finish(_position);
     }
 }
 

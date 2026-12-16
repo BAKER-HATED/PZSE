@@ -8,6 +8,15 @@
         mc:Ignorable="d"
         Title="MainWindow" Height="450" Width="800">
     <Grid>
-        <ctrl:TraceViewer x:Name="TraceView" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Menu Grid.Row="0">
+            <MenuItem Header="Load DB" Click="MenuItem_Click" />
+        </Menu>
+        
+        <ctrl:TraceViewer Grid.Row="1" x:Name="TraceView" />
     </Grid>
 </Window>
