@@ -218,6 +218,15 @@ public static class DiffOps
         PushIfChanged(changes, "survivorKills", "Survivor kills", before.SurvivorKills, after.SurvivorKills);
         PushIfChanged(changes, "lastHourSleeped", "Last hour slept", before.LastHourSleeped, after.LastHourSleeped);
         PushIfChanged(changes, "extraInfoFlags", "Extra info flags", before.ExtraInfoFlags, after.ExtraInfoFlags);
+        if (before.ExtraInfoCheats is not null && after.ExtraInfoCheats is not null
+            && !before.ExtraInfoCheats.Cheats.SequenceEqual(after.ExtraInfoCheats.Cheats))
+        {
+            changes.Add(new FieldChange(
+                "extraInfoCheats",
+                "Extra info cheats",
+                string.Join(",", before.ExtraInfoCheats.Cheats),
+                string.Join(",", after.ExtraInfoCheats.Cheats)));
+        }
 
         CharacterFlags fa = before.Flags;
         CharacterFlags fb = after.Flags;

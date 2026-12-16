@@ -168,10 +168,11 @@ public sealed class PlayerCheatsData
 
     public static void Write(PlayerBlobWriter writer, PlayerCheatsData data)
     {
-        writer.WriteInt32(data.Cheats.Count);
+        const string src = "PlayerCheats.save / characters/PlayerCheats.java";
+        writer.Label("count", src).WriteInt32(data.Cheats.Count);
         foreach (sbyte cheat in data.Cheats)
         {
-            writer.WriteInt8(cheat);
+            writer.Label("cheat", src).WriteInt8(cheat);
         }
     }
 }

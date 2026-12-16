@@ -123,6 +123,7 @@ public sealed class PlayerBlob
     public bool FactionPvp { get; set; }
     public bool? AutoDrink { get; set; }
     public sbyte ExtraInfoFlags { get; set; }
+    public PlayerCheatsData? ExtraInfoCheats { get; set; }
     public VehicleData? Vehicle { get; set; }
     public List<MechanicsItemEntry> MechanicsItem { get; } = [];
     public FitnessData Fitness { get; set; } = new();
@@ -349,7 +350,14 @@ public static class PlayerBlobCodec
         player.ShowTag = reader.ReadBoolean();
         player.FactionPvp = reader.ReadBoolean();
         player.AutoDrink = worldVersion >= SaveVersion.Gates.AutoDrink ? reader.ReadBoolean() : null;
-        player.ExtraInfoFlags = reader.ReadInt8();
+        if (worldVersion >= SaveVersion.Gates.ExtraInfoFlagsAsPlayerCheats)
+        {
+            player.ExtraInfoCheats = PlayerCheatsData.Read(reader);
+        }
+        else
+        {
+            player.ExtraInfoFlags = reader.ReadInt8();
+        }
 
         player.Vehicle = reader.ReadBoolean()
             ? new VehicleData
@@ -585,7 +593,19 @@ public static class PlayerBlobCodec
             writer.Label("autoDrink", PL, $"worldVersion >= {SaveVersion.Gates.AutoDrink}")
                 .WriteBoolean(player.AutoDrink ?? false);
         }
-        writer.Label("extraInfoFlags", PL).WriteInt8(player.ExtraInfoFlags);
+        if (version >= SaveVersion.Gates.ExtraInfoFlagsAsPlayerCheats)
+        {
+            writer.BeginScope(
+                "extraInfoFlags (PlayerCheats)",
+                "PlayerCheats.save / characters/PlayerCheats.java",
+                $"worldVersion >= {SaveVersion.Gates.ExtraInfoFlagsAsPlayerCheats}");
+            PlayerCheatsData.Write(writer, player.ExtraInfoCheats ?? new PlayerCheatsData());
+            writer.EndScope();
+        }
+        else
+        {
+            writer.Label("extraInfoFlags", PL).WriteInt8(player.ExtraInfoFlags);
+        }
 
         if (player.Vehicle is not null)
         {

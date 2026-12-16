@@ -17,9 +17,9 @@ public sealed record VersionSupport(
 /// </summary>
 public static class SaveVersion
 {
-    public const int CurrentWorldVersion = 251;
+    public const int CurrentWorldVersion = 253;
     public const int MinSupportedWorldVersion = 219;
-    public static readonly IReadOnlyList<int> FullySupportedWorldVersions = [249];
+    public static readonly IReadOnlyList<int> FullySupportedWorldVersions = [249, 253];
 
     public static VersionSupport GetVersionSupport(int version)
     {
@@ -74,5 +74,6 @@ public static class SaveVersion
         public const int ThermoNodeInsulation = 241;
         public const int ThermoWetness = 243;
         public const int ThermoDuration = 249;
+        public const int ExtraInfoFlagsAsPlayerCheats = 253;
     }
 }

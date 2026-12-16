@@ -122,4 +122,27 @@ public class BlobTests
         Assert.Contains("IsoMovingObject", xField.Source);
         Assert.Equal(record.X, Convert.ToSingle(xField.Value), 3);
     }
+
+    [Fact]
+    public void SupportsWorldVersion253ExtraInfoCheats()
+    {
+        using PlayersDatabase db = TestHelpers.OpenSampleDatabase();
+        PlayerRecord record = db.ListPlayers()[0];
+        PlayerBlob player = PlayerBlobCodec.Parse(record.Data, record.WorldVersion);
+
+        player.WorldVersion = 253;
+        player.ExtraInfoCheats = new PZSE.Core.Save.Blocks.PlayerCheatsData();
+        player.ExtraInfoCheats.Cheats.Add(1);
+        player.ExtraInfoCheats.Cheats.Add(4);
+
+        byte[] v253Bytes = PlayerBlobCodec.Serialize(player, 253);
+        Assert.Equal(record.Data.Length + 5, v253Bytes.Length);
+
+        PlayerBlob reparsed = PlayerBlobCodec.Parse(v253Bytes, 253);
+        Assert.Empty(reparsed.TrailingBytes);
+        Assert.NotNull(reparsed.ExtraInfoCheats);
+        Assert.Equal([1, 4], reparsed.ExtraInfoCheats!.Cheats);
+        Assert.Equal(-1, TestHelpers.FirstDifference(v253Bytes, PlayerBlobCodec.Serialize(reparsed, 253)));
+        Assert.Equal(SupportLevel.Full, SaveVersion.GetVersionSupport(253).Level);
+    }
 }
