@@ -199,6 +199,7 @@ public sealed class InfoCommand(CliOptions opts) : Command<InfoSettings>
     {
         using var state = new EditorState();
         state.OpenFile(settings.DbPath);
+
         if (string.IsNullOrWhiteSpace(settings.Player))
         {
             SpectreRenderer.WriteDatabaseInfo(opts.Console, state);
@@ -285,13 +286,12 @@ public sealed class ReviveCommand(CliOptions opts) : Command<PlayerMutationSetti
         using var state = new EditorState();
         state.OpenFile(settings.DbPath);
         PlayerSession session = PlayerSelector.Resolve(state.Sessions, settings.Player);
-        ShellContext.EnsureEditable(session);
 
-        OperationResult res = HealthOps.RevivePlayer(session.Working!);
-        session.IsDead = false;
+        IReadOnlyList<FieldChange> changes = FieldEditor.Revive(session);
 
         string saved = ShellContext.SaveDatabase(state, settings.DbPath, settings.OutPath, settings.InPlace, settings.NoBackup);
-        opts.Console.MarkupLine($"[green]Revived[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}': {res.Changes.Count} field(s) changed.");
+        opts.Console.MarkupLine($"[green]Revived[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}': {changes.Count} field(s) changed.");
+        SpectreRenderer.WriteFieldChanges(opts.Console, changes);
         opts.Console.MarkupLine($"[grey]Saved to:[/] {Markup.Escape(saved)}");
         return 0;
     }
@@ -304,11 +304,11 @@ public sealed class HealCommand(CliOptions opts) : Command<PlayerMutationSetting
         using var state = new EditorState();
         state.OpenFile(settings.DbPath);
         PlayerSession session = PlayerSelector.Resolve(state.Sessions, settings.Player);
-        ShellContext.EnsureEditable(session);
 
-        OperationResult res = HealthOps.RestoreFullHealth(session.Working!);
+        IReadOnlyList<FieldChange> changes = FieldEditor.Heal(session);
         string saved = ShellContext.SaveDatabase(state, settings.DbPath, settings.OutPath, settings.InPlace, settings.NoBackup);
-        opts.Console.MarkupLine($"[green]Healed[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}': {res.Changes.Count} field(s) changed.");
+        opts.Console.MarkupLine($"[green]Healed[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}': {changes.Count} field(s) changed.");
+        SpectreRenderer.WriteFieldChanges(opts.Console, changes);
         opts.Console.MarkupLine($"[grey]Saved to:[/] {Markup.Escape(saved)}");
         return 0;
     }
@@ -336,15 +336,12 @@ public sealed class TpCommand(CliOptions opts) : Command<TpSettings>
         using var state = new EditorState();
         state.OpenFile(settings.DbPath);
         PlayerSession session = PlayerSelector.Resolve(state.Sessions, settings.Player);
-        ShellContext.EnsureEditable(session);
 
-        session.Working!.MovingObject.X = settings.X;
-        session.Working.MovingObject.Y = settings.Y;
-        if (settings.Z.HasValue) session.Working.MovingObject.Z = settings.Z.Value;
+        IReadOnlyList<FieldChange> changes = FieldEditor.Teleport(session, settings.X, settings.Y, settings.Z);
 
         string saved = ShellContext.SaveDatabase(state, settings.DbPath, settings.OutPath, settings.InPlace, settings.NoBackup);
-        opts.Console.MarkupLine(
-            $"[green]Moved[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}' to ({session.Working.MovingObject.X:0.##}, {session.Working.MovingObject.Y:0.##}, {session.Working.MovingObject.Z:0.##}).");
+        opts.Console.MarkupLine($"[green]Moved[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}':");
+        SpectreRenderer.WriteFieldChanges(opts.Console, changes);
         opts.Console.MarkupLine($"[grey]Saved to:[/] {Markup.Escape(saved)}");
         return 0;
     }
@@ -368,10 +365,11 @@ public sealed class SetCommand(CliOptions opts) : Command<SetSettings>
         using var state = new EditorState();
         state.OpenFile(settings.DbPath);
         PlayerSession session = PlayerSelector.Resolve(state.Sessions, settings.Player);
-        string applied = FieldEditor.SetField(session, settings.Field, settings.Value);
+        FieldChange change = FieldEditor.SetField(session, settings.Field, settings.Value);
 
         string saved = ShellContext.SaveDatabase(state, settings.DbPath, settings.OutPath, settings.InPlace, settings.NoBackup);
-        opts.Console.MarkupLine($"[green]Updated[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}': {Markup.Escape(applied)}");
+        opts.Console.MarkupLine($"[green]Updated[/] '{Markup.Escape(session.Record.Name ?? settings.Player)}':");
+        SpectreRenderer.WriteFieldChanges(opts.Console, [change]);
         opts.Console.MarkupLine($"[grey]Saved to:[/] {Markup.Escape(saved)}");
         return 0;
     }

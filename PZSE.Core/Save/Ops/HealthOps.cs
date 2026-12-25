@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using PZSE.Core.Save.Blocks;
 
 namespace PZSE.Core.Save.Ops;
@@ -193,7 +192,7 @@ public static class HealthOps
 
     public static OperationResult RevivePlayer(PlayerBlob player)
     {
-        var recorder = new ChangeRecorder();
+        ChangeRecorder recorder = new();
         HealCommon(player, recorder, resetSurvivalNeeds: true);
 
         if (player.Asleep)

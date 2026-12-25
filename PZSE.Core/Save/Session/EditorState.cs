@@ -5,9 +5,9 @@ namespace PZSE.Core.Save.Session;
 public sealed class PlayerSession
 {
     public PlayerRecord Record { get; set; }
-    public byte[] OriginalBlob { get; }
-    public bool OriginalIsDead { get; }
-    public PlayerBlob? Original { get; }
+    public byte[] OriginalBlob { get; private set; }
+    public bool OriginalIsDead { get; private set; }
+    public PlayerBlob? Original { get; private set; }
     public PlayerBlob? Working { get; set; }
     public bool IsDead { get; set; }
     public Exception? ParseError { get; }
@@ -34,6 +34,15 @@ public sealed class PlayerSession
 
     public bool IsEditable =>
         Working is not null && VersionSupport.Level != SupportLevel.Unsupported;
+
+    internal void CommitSaved(byte[] savedBlob)
+    {
+        OriginalBlob = savedBlob;
+        OriginalIsDead = IsDead;
+        Original = Working is not null
+            ? PlayerBlobCodec.Parse(savedBlob, Record.WorldVersion)
+            : null;
+    }
 }
 
 public sealed class EditorState : IDisposable
@@ -58,8 +67,9 @@ public sealed class EditorState : IDisposable
     public void Open(byte[] bytes, string fileName, string? filePath = null)
     {
         PlayersDatabase db = PlayersDatabase.Open(bytes);
-        List<PlayerRecord> records = db.ListPlayers();
-        if (records.Count == 0)
+        List<PlayerRecord> players = db.ListPlayers();
+        
+        if (players.Count == 0)
         {
             db.Dispose();
             throw new PlayersDatabaseException(
@@ -74,11 +84,7 @@ public sealed class EditorState : IDisposable
         FilePath = filePath;
         FileSize = bytes.Length;
         SelectedIndex = 0;
-
-        foreach (PlayerRecord record in records)
-        {
-            Sessions.Add(new PlayerSession(record));
-        }
+        Sessions.AddRange(players.Select(player => new PlayerSession(player)));
     }
 
     public void Close()
@@ -180,6 +186,20 @@ public sealed class EditorState : IDisposable
         }
 
         return Database.Export();
+    }
+
+    public void MarkSaved(long? fileSize = null)
+    {
+        foreach (PlayerSession session in Sessions)
+        {
+            if (!IsModified(session)) continue;
+            session.CommitSaved(CurrentBlob(session));
+        }
+
+        if (fileSize.HasValue)
+        {
+            FileSize = fileSize.Value;
+        }
     }
 
     public void Dispose() => Close();

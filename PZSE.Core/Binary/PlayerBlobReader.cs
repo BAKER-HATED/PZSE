@@ -10,11 +10,8 @@ namespace PZSE.Core.Binary;
 /// </summary>
 public sealed class PlayerBlobReader
 {
-    private int _position;
     private TraceCollector? _tracer;
     private bool _suppressTrace;
-
-    public ReadOnlyMemory<byte> Bytes { get; }
 
     public PlayerBlobReader(ReadOnlyMemory<byte> bytes, int position = 0)
     {
@@ -22,42 +19,34 @@ public sealed class PlayerBlobReader
         Position = position;
     }
 
+    public ReadOnlyMemory<byte> Bytes { get; }
+
     public int Position
     {
-        get => _position;
+        get;
         set
         {
             if (value < 0 || value > Bytes.Length)
             {
-                throw new BinaryReadException($"Position {value} out of bounds", _position);
+                throw new BinaryReadException($"Position {value} out of bounds", field);
             }
 
-            _position = value;
+            field = value;
         }
     }
 
     public int Length => Bytes.Length;
-    public int Remaining => Bytes.Length - _position;
-    public bool EndOfStream => _position >= Bytes.Length;
+    
+    public int Remaining => Bytes.Length - Position;
 
-    private int Require(int count)
-    {
-        if (count < 0 || count > Remaining)
-        {
-            throw new BinaryReadException(
-                $"Unexpected end of buffer: needed {count} byte(s) at offset {_position}, only {Remaining} remaining",
-                _position);
-        }
+    public bool EndOfStream => Position >= Bytes.Length;
 
-        int start = _position;
-        _position += count;
-        return start;
-    }
+    #region Read Methods
 
     public sbyte ReadInt8()
     {
         int start = Require(1);
-        sbyte value = unchecked((sbyte)Bytes.Span[start]);
+        sbyte value = unchecked((sbyte)Bytes.Span[start]); // Java byte is signed [-128..127]. But C# byte is [0..255]. Must be converted.
         Trace("int8", start, value);
         return value;
     }
@@ -155,9 +144,7 @@ public sealed class PlayerBlobReader
         {
             _suppressTrace = true;
             short numBytes = ReadInt16();
-            value = numBytes <= 0
-                ? string.Empty
-                : Encoding.UTF8.GetString(Bytes.Span.Slice(Require(numBytes), numBytes));
+            value = numBytes <= 0 ? string.Empty : Encoding.UTF8.GetString(Bytes.Span.Slice(Require(numBytes), numBytes));
         }
         finally
         {
@@ -176,7 +163,7 @@ public sealed class PlayerBlobReader
     {
         if (count < 0)
         {
-            throw new BinaryReadException($"Negative UTF-16 string count {count}", _position);
+            throw new BinaryReadException($"Negative UTF-16 string count {count}", Position);
         }
 
         int start = Position;
@@ -218,6 +205,8 @@ public sealed class PlayerBlobReader
         return value;
     }
 
+    #endregion
+
     public PlayerBlobReader SetTracer(TraceCollector? tracer)
     {
         _tracer = tracer;
@@ -232,25 +221,37 @@ public sealed class PlayerBlobReader
 
     public PlayerBlobReader BeginScope(string name, string? source = null, string? condition = null)
     {
-        _tracer?.BeginScope(name, _position, source, condition);
+        _tracer?.BeginScope(name, Position, source, condition);
         return this;
     }
 
     public PlayerBlobReader EndScope()
     {
-        _tracer?.EndScope(_position);
+        _tracer?.EndScope(Position);
         return this;
+    }
+
+    public TraceNode? FinishTrace() => _tracer?.Finish(Position);
+
+    private int Require(int count)
+    {
+        if (count < 0 || count > Remaining)
+        {
+            throw new BinaryReadException($"Unexpected end of buffer: needed {count} byte(s) at offset {Position}, only {Remaining} remaining", Position);
+        }
+
+        int start = Position;
+        Position += count;
+        return start;
     }
 
     private void Trace(string type, int start, object? value)
     {
         if (!_suppressTrace)
         {
-            _tracer?.Record(type, start, _position - start, value);
+            _tracer?.Record(type, start, Position - start, value);
         }
     }
-
-    public TraceNode? FinishTrace() => _tracer?.Finish(_position);
 }
 
 public sealed class BinaryReadException(string message, int offset) : Exception(message)

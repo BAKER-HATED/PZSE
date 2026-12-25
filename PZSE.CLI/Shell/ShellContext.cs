@@ -77,6 +77,11 @@ public sealed class ShellContext(IAnsiConsole console, TextReader? scriptedInput
 
         byte[] bytes = state.Export();
         File.WriteAllBytes(targetPath, bytes);
+        long? savedSize = state.FilePath is not null
+            && string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(state.FilePath), StringComparison.OrdinalIgnoreCase)
+            ? bytes.Length
+            : null;
+        state.MarkSaved(savedSize);
         return targetPath;
     }
 

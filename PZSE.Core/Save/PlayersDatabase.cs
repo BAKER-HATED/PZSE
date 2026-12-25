@@ -52,18 +52,12 @@ public sealed class PlayersDatabaseException(string message, Exception? innerExc
 /// In-memory SQLite access to Project Zomboid's <c>players.db</c>.
 /// Source files on disk are never mutated directly; edits stay in memory until <see cref="Export"/>.
 /// </summary>
-public sealed class PlayersDatabase : IDisposable
+public sealed class PlayersDatabase(SqliteConnection db, IReadOnlyList<PlayerTable> tables) : IDisposable
 {
-    private readonly SqliteConnection _db;
+    private readonly SqliteConnection _db = db;
     private bool _disposed;
 
-    public IReadOnlyList<PlayerTable> Tables { get; }
-
-    private PlayersDatabase(SqliteConnection db, IReadOnlyList<PlayerTable> tables)
-    {
-        _db = db;
-        Tables = tables;
-    }
+    public IReadOnlyList<PlayerTable> Tables { get; } = tables;
 
     public static PlayersDatabase OpenFile(string filePath)
     {
@@ -108,8 +102,7 @@ public sealed class PlayersDatabase : IDisposable
 
             if (tables.Count == 0)
             {
-                throw new PlayersDatabaseException(
-                    "This SQLite database has no localPlayers or networkPlayers table, so it is not a Project Zomboid players.db file.");
+                throw new PlayersDatabaseException("This SQLite database has no localPlayers or networkPlayers table, so it is not a Project Zomboid players.db file.");
             }
 
             return new PlayersDatabase(memory, tables);

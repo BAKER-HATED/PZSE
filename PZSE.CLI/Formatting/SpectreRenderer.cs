@@ -102,7 +102,7 @@ public static class SpectreRenderer
     {
         PlayerRecord r = session.Record;
         var grid = new Grid().AddColumn().AddColumn();
-        grid.AddRow("[grey]Player[/]", $"[bold]{Markup.Escape(r.Name ?? "(unnamed)")}[/] [{r.Table.ToSqlName()} #{r.Id}]");
+        grid.AddRow("[grey]Player[/]", $"[bold]{Markup.Escape(r.Name ?? "(unnamed)")}[/] [[{Markup.Escape(r.Table.ToSqlName())} #{r.Id}]]");
         if (!string.IsNullOrEmpty(r.Username)) grid.AddRow("[grey]Username[/]", Markup.Escape(r.Username));
         if (!string.IsNullOrEmpty(r.SteamId)) grid.AddRow("[grey]Steam ID[/]", Markup.Escape(r.SteamId));
         if (!string.IsNullOrEmpty(r.World)) grid.AddRow("[grey]World[/]", Markup.Escape(r.World));
@@ -283,6 +283,16 @@ public static class SpectreRenderer
         }
 
         console.Write(table);
+    }
+
+    public static void WriteFieldChanges(IAnsiConsole console, IReadOnlyList<FieldChange> changes)
+    {
+        foreach (FieldChange c in changes)
+        {
+            string before = Markup.Escape(DiffOps.FormatChangeValue(c.Before));
+            string after = Markup.Escape(DiffOps.FormatChangeValue(c.After));
+            console.MarkupLine($"  [cyan]{Markup.Escape(c.Path)}[/]: [red]{before}[/] [grey]->[/] [green]{after}[/]");
+        }
     }
 
     public static void WriteChanges(IAnsiConsole console, EditorState state, PlayerSession session)

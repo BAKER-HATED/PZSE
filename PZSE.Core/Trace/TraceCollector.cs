@@ -2,13 +2,6 @@ namespace PZSE.Core.Trace;
 
 public sealed class TraceCollector
 {
-    public TraceNode Root { get; } = new()
-    {
-        Name = "players.db BLOB",
-        Type = "block",
-        Offset = 0
-    };
-
     private readonly Stack<TraceNode> _stack = new();
     private string? _pendingName;
     private string? _pendingSource;
@@ -19,6 +12,13 @@ public sealed class TraceCollector
     {
         _stack.Push(Root);
     }
+
+    public TraceNode Root { get; } = new()
+    {
+        Name = "players.db BLOB",
+        Type = "block",
+        Offset = 0
+    };
 
     public void Label(string name, string? source = null, string? condition = null)
     {
